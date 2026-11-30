@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <filter id="subtle-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#000000" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <!-- Circular container representing the Apex capsule mark -->
+  <circle cx="512" cy="512" r="450" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="24" filter="url(#subtle-shadow)"/>
+  <!-- Minimalist Apex Cloud Emblem from sidebar -->
+  <g transform="translate(512, 512) scale(25) translate(-12, -12.5)">
+    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" 
+          fill="none" 
+          stroke="#0A0A0A" 
+          stroke-width="1.8" 
+          stroke-linecap="round" 
+          stroke-linejoin="round"/>
+  </g>
+</svg>

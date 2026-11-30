@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apex Aviso</title>
+  <link rel="stylesheet" href="styles/overlay.css" />
+</head>
+<body>
+  <div class="overlay-backdrop" id="overlayBackdrop">
+    <div class="brand-top">APEX</div>
+
+    <main class="center-stage">
+      <div class="emblem-wrap">
+        <div class="emblem-waves" id="emblemWaves" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </div>
+        <div class="emblem-mark" id="emblemMark" role="img" aria-label="Apex">
+          <svg viewBox="0 0 1024 1024" aria-hidden="true">
+            <circle id="emblemRing" cx="512" cy="512" r="450" pathLength="100" fill="rgba(255,255,255,0.72)" stroke="#525252" stroke-width="26" />
+            <g transform="translate(512, 512) scale(25) translate(-12, -12.5)">
+              <path id="cloudArc" pathLength="100" d="M9 19A7 7 0 1 1 15.71 10" fill="none" stroke="#0A0A0A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              <path id="cloudLobe" pathLength="100" d="M15.71 10H17.5A4.5 4.5 0 1 1 17.5 19H9" fill="none" stroke="#0A0A0A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div class="routine-time" id="routineTime">13:00</div>
+      <h1 class="routine-title" id="routineTitle"></h1>
+      <p class="routine-note" id="routineNote"></p>
+    </main>
+
+    <footer class="dismiss-stage">
+      <div class="keycaps-hint" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="4" />
+          <line x1="8" y1="15" x2="16" y2="15" />
+        </svg>
+        <span>o</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="4" />
+          <polyline points="15 9 15 13 9 13" />
+          <polyline points="11 11 9 13 11 15" />
+        </svg>
+      </div>
+
+      <div class="hold-pill" id="holdPill" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <canvas id="liquidCanvas" class="hold-liquid-canvas" aria-hidden="true"></canvas>
+        <span class="hold-label">Mantén pulsado <strong>Espacio</strong> o <strong>Enter</strong> para continuar</span>
+        <div class="hold-fill" id="holdFill" aria-hidden="true">
+          <span class="hold-label">Mantén pulsado <strong>Espacio</strong> o <strong>Enter</strong> para continuar</span>
+        </div>
+      </div>
+
+      <div class="focus-hint" id="focusHint">¿El teclado no responde? Haz clic en el aviso o pulsa 'Cerrar aviso'</div>
+
+      <div class="actions-row">
+        <button type="button" id="muteBtn" class="pill-btn" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <span id="muteBtnLabel">Silenciar</span>
+        </button>
+
+        <button type="button" id="closeBtn" class="pill-btn" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+          <span>Cerrar aviso</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="js/overlay.js"></script>
+</body>
+</html>

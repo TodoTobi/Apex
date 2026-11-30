@@ -1,0 +1,582 @@
+import { loadState, saveState } from './infra-storage.js';
+import {
+  applyWindowGeometry,
+  bindWindowMoved,
+  getAvailableMonitors,
+  getCurrentMonitor,
+  getOuterPosition,
+  invokeShowOverlay,
+  isTauriEnv,
+  listenRoutineDismissed,
+  setAlwaysOnTop,
+  setWidgetToolwindow
+} from './infra-tauri.js';
+import {
+  createProject,
+  deleteProject,
+  formatCreationDate,
+  getUniqueDocumentTitle,
+  moveDocumentToProject,
+  renameProject,
+  sanitizeDocumentHtml,
+  toggleProjectOpen
+} from './domain-workspace.js';
+import {
+  createRoutine,
+  deleteRoutine,
+  disableExpiredOnceRoutines,
+  evaluateRoutinesTick,
+  toggleRoutineEnabled,
+  updateRoutine
+} from './domain-routines.js';
+
+const DEFAULT_STATE = {
+  windowMode: 'mini',
+  lastNonIslandMode: 'mini',
+  settings: {
+    hasBackdrop: false,
+    alwaysOnTop: false,
+    fontScale: 'normal',
+    overlaySoundEnabled: true,
+    overlayVolume: 0.7
+  },
+  activeTab: 'docs',
+  activeDocId: 'doc-1',
+  activeProjectId: null,
+  contextDocId: null,
+  widgetPosition: null,
+  projects: [
+    { id: 'proj-1', name: 'Objetivos Clave', open: true },
+    { id: 'proj-2', name: 'Arquitectura', open: true }
+  ],
+  routines: [],
+  documents: [
+    {
+      id: 'doc-1',
+      title: 'Prioridades de Hoy',
+      createdAt: 'Creado el 22 de octubre de 2026',
+      projectId: 'proj-1',
+      archived: false,
+      comments: [],
+      content: `
+        <h2>Objetivos y Enfoque</h2>
+        <p>Espacio libre para notas de pensamiento crítico o checklist operativa.</p>
+        <div class="checklist-row flex items-center gap-3 my-2">
+          <button contenteditable="false" class="w-4 h-4 rounded-full border border-neutral-400 flex items-center justify-center transition-all select-none flex-shrink-0"></button>
+          <span class="flex-1 text-[15px] text-neutral-800 outline-none">Definir especificación de la interfaz limpia</span>
+        </div>
+        <div class="checklist-row flex items-center gap-3 my-2">
+          <button contenteditable="false" class="w-4 h-4 rounded-full border border-neutral-400 flex items-center justify-center transition-all select-none flex-shrink-0"></button>
+          <span class="flex-1 text-[15px] text-neutral-800 outline-none">Probar el nuevo fondo blanco desde Ajustes</span>
+        </div>
+        <div class="checklist-row flex items-center gap-3 my-2">
+          <button contenteditable="false" class="w-4 h-4 rounded-full border border-neutral-400 flex items-center justify-center transition-all select-none flex-shrink-0"></button>
+          <span class="flex-1 text-[15px] text-neutral-800 outline-none">Ubicar el Modo Widget en el centro del escritorio</span>
+        </div>
+      `
+    },
+    {
+      id: 'doc-2',
+      title: 'Rendimiento y Tauri',
+      createdAt: 'Creado el 20 de octubre de 2026',
+      projectId: 'proj-2',
+      archived: false,
+      comments: [],
+      content: '<p>Documentación de empaquetado binario ligero.</p>'
+    }
+  ]
+};
+
+let state = structuredClone(DEFAULT_STATE);
+const listeners = new Set();
+const quotaListeners = new Set();
+const modeListeners = new Set();
+
+let movedUnlisten = null;
+let isTransitioningWindowMode = false;
+let schedulerInterval = null;
+let visibilityBound = false;
+let lastTickWall = Date.now();
+let appStartedAtMinute = 0;
+let overlayActive = false;
+const pendingOverlayQueue = [];
+
+function getMinuteFloor(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), 0, 0).getTime();
+}
+
+export function getState() {
+  return state;
+}
+
+export function isMiniMode() {
+  return state.windowMode === 'mini';
+}
+
+export function getActiveDoc() {
+  return state.documents.find((d) => d.id === state.activeDocId) || state.documents[0] || null;
+}
+
+export function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function onQuotaError(listener) {
+  quotaListeners.add(listener);
+  return () => quotaListeners.delete(listener);
+}
+
+export function onWindowModeChange(listener) {
+  modeListeners.add(listener);
+  return () => modeListeners.delete(listener);
+}
+
+export function notify(reason = 'state') {
+  for (const fn of listeners) fn(state, reason);
+}
+
+export function persist() {
+  const res = saveState(state);
+  if (!res.ok) {
+    for (const fn of quotaListeners) fn(res);
+  }
+  return res;
+}
+
+export function initAppState() {
+  const nowWall = Date.now();
+  appStartedAtMinute = getMinuteFloor(nowWall);
+  lastTickWall = nowWall;
+
+  state = loadState(DEFAULT_STATE);
+  state.documents = state.documents.map((doc) => ({
+    ...doc,
+    content: sanitizeDocumentHtml(doc.content || '')
+  }));
+  state.routines = disableExpiredOnceRoutines(state.routines, nowWall);
+  if (!getActiveDoc() && state.documents.length > 0) {
+    state.activeDocId = state.documents[0].id;
+  }
+  persist();
+}
+
+// --- Window geometry & multi-monitor validation ---
+
+export function isValidWidgetPos(pos, monitors = []) {
+  if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return false;
+  const miniWidth = 390;
+  const miniHeight = 470;
+  const minOverlapW = 80;
+  const minOverlapH = 40;
+
+  if (Array.isArray(monitors) && monitors.length > 0) {
+    return monitors.some((m) => {
+      const mx = m.position?.x ?? 0;
+      const my = m.position?.y ?? 0;
+      const mw = m.size?.width ?? 1920;
+      const mh = m.size?.height ?? 1080;
+      const overlapX = Math.min(pos.x + miniWidth, mx + mw) - Math.max(pos.x, mx);
+      const overlapY = Math.min(pos.y + miniHeight, my + mh) - Math.max(pos.y, my);
+      return overlapX >= minOverlapW && overlapY >= minOverlapH;
+    });
+  }
+
+  const dpr = window.devicePixelRatio || 1;
+  const maxX = (window.screen?.width || 1920) * dpr - minOverlapW;
+  const maxY = (window.screen?.height || 1080) * dpr - minOverlapH;
+  return pos.x > -miniWidth + minOverlapW && pos.y > -miniHeight + minOverlapH && pos.x < maxX && pos.y < maxY;
+}
+
+export async function transitionWindowMode(targetMode) {
+  const prev = state.windowMode || 'mini';
+  if (prev !== 'island') {
+    state.lastNonIslandMode = prev;
+  }
+
+  if (prev === 'mini' && targetMode !== 'mini' && isTauriEnv()) {
+    const pos = await getOuterPosition();
+    const monitors = await getAvailableMonitors();
+    if (pos && isValidWidgetPos({ x: pos.x, y: pos.y }, monitors)) {
+      state.widgetPosition = { x: pos.x, y: pos.y };
+    }
+  }
+
+  state.windowMode = targetMode;
+  persist();
+
+  for (const fn of modeListeners) fn(targetMode, state);
+
+  isTransitioningWindowMode = true;
+  try {
+    await setWidgetToolwindow(targetMode !== 'studio');
+
+    if (targetMode === 'island') {
+      const monitor = await getCurrentMonitor();
+      const scale = monitor?.scaleFactor || 1;
+      const monWidth = monitor?.size?.width ? Math.round(monitor.size.width / scale) : (window.screen?.width || 1920);
+      const monX = monitor?.position?.x ? Math.round(monitor.position.x / scale) : 0;
+      const monY = monitor?.position?.y ? Math.round(monitor.position.y / scale) : 0;
+
+      await applyWindowGeometry({
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        logicalSize: { width: 210, height: 80 },
+        logicalPosition: { x: monX + Math.round((monWidth / 2) + 110), y: monY + 18 }
+      });
+    } else if (targetMode === 'mini') {
+      const monitors = await getAvailableMonitors();
+      const hasValidPos = isValidWidgetPos(state.widgetPosition, monitors);
+      await applyWindowGeometry({
+        alwaysOnTop: Boolean(state.settings.alwaysOnTop),
+        skipTaskbar: true,
+        logicalSize: { width: 390, height: 470 },
+        physicalPosition: hasValidPos ? state.widgetPosition : null,
+        center: !hasValidPos
+      });
+    } else {
+      await applyWindowGeometry({
+        alwaysOnTop: Boolean(state.settings.alwaysOnTop),
+        skipTaskbar: false,
+        logicalSize: { width: 1180, height: 780 },
+        center: true
+      });
+    }
+  } finally {
+    setTimeout(() => {
+      isTransitioningWindowMode = false;
+    }, 150);
+  }
+}
+
+export async function toggleWidgetMode() {
+  const next = state.windowMode === 'studio' ? 'mini' : 'studio';
+  await transitionWindowMode(next);
+}
+
+export async function toggleSetting(key) {
+  state.settings[key] = !state.settings[key];
+  persist();
+  notify('settings');
+  if (key === 'alwaysOnTop' && state.windowMode !== 'island') {
+    await setAlwaysOnTop(Boolean(state.settings.alwaysOnTop));
+  }
+}
+
+export function setFontScale(scale) {
+  state.settings.fontScale = scale;
+  persist();
+  notify('settings');
+}
+
+export function setOverlayVolume(volume) {
+  const num = Number(volume);
+  if (Number.isNaN(num)) return;
+  state.settings.overlayVolume = Math.max(0, Math.min(1, num));
+  persist();
+  notify('settings');
+}
+
+export async function initWindowLifecycle() {
+  await transitionWindowMode(state.windowMode || 'mini');
+
+  if (!movedUnlisten && isTauriEnv()) {
+    movedUnlisten = await bindWindowMoved(async ({ payload }) => {
+      if (isTransitioningWindowMode || state.windowMode !== 'mini' || !payload) return;
+      const monitors = await getAvailableMonitors();
+      if (isValidWidgetPos({ x: payload.x, y: payload.y }, monitors)) {
+        state.widgetPosition = { x: payload.x, y: payload.y };
+        persist();
+      }
+    });
+  }
+
+  if (!isTauriEnv() && !movedUnlisten) {
+    let attempts = 0;
+    const retryTimer = setInterval(async () => {
+      attempts += 1;
+      if (isTauriEnv()) {
+        clearInterval(retryTimer);
+        await initWindowLifecycle();
+      } else if (attempts >= 15) {
+        clearInterval(retryTimer);
+      }
+    }, 120);
+  }
+}
+
+// --- Workspace & Routine mutations ---
+
+export function switchTab(tab) {
+  state.activeTab = tab;
+  persist();
+  notify('sidebar');
+}
+
+export function setActiveProject(projectId) {
+  state.activeProjectId = projectId;
+  persist();
+  notify('sidebar');
+}
+
+export function selectDocument(docId) {
+  state.activeDocId = docId;
+  persist();
+  notify('document');
+  notify('sidebar');
+}
+
+export function createNewDocumentAction() {
+  const uniqueTitle = getUniqueDocumentTitle(state.documents, 'Hoja en blanco');
+  const assignedProject = state.activeTab === 'projects' ? (state.activeProjectId ?? null) : null;
+  const newDoc = {
+    id: 'doc-' + Date.now(),
+    title: uniqueTitle,
+    createdAt: formatCreationDate(new Date()),
+    projectId: assignedProject,
+    archived: false,
+    comments: [],
+    content: `
+      <h2>Objetivos del documento</h2>
+      <div class="checklist-row flex items-center gap-3 my-2">
+        <button contenteditable="false" class="w-4 h-4 rounded-full border border-neutral-400 flex items-center justify-center transition-all select-none flex-shrink-0"></button>
+        <span class="flex-1 text-[15px] text-neutral-800 outline-none">Primera tarea pendiente</span>
+      </div>
+    `
+  };
+  state.documents.unshift(newDoc);
+  state.activeDocId = newDoc.id;
+  if (state.activeTab === 'archived' || state.activeTab === 'tasks') {
+    state.activeTab = 'docs';
+  }
+  persist();
+  notify('document');
+  notify('sidebar');
+  return newDoc;
+}
+
+export function updateActiveDocTitle(title, enforceUnique = false) {
+  const doc = getActiveDoc();
+  if (!doc) return null;
+  if (enforceUnique) {
+    const clean = (title || 'Sin título').trim() || 'Sin título';
+    doc.title = getUniqueDocumentTitle(state.documents, clean, doc.id);
+  } else {
+    doc.title = title;
+  }
+  persist();
+  notify('sidebar');
+  return doc.title;
+}
+
+export function updateActiveDocContent(rawHtml) {
+  const doc = getActiveDoc();
+  if (!doc) return;
+  doc.content = sanitizeDocumentHtml(rawHtml);
+  persist();
+}
+
+export function toggleArchiveDocAction(docId) {
+  const doc = state.documents.find((d) => d.id === docId);
+  if (!doc) return;
+  doc.archived = !doc.archived;
+  persist();
+  notify('sidebar');
+}
+
+export function deleteDocumentAction(docId) {
+  if (state.documents.length <= 1) return false;
+  state.documents = state.documents.filter((d) => d.id !== docId);
+  if (state.activeDocId === docId) {
+    state.activeDocId = state.documents[0].id;
+    notify('document');
+  }
+  persist();
+  notify('sidebar');
+  return true;
+}
+
+export function createProjectAction(name) {
+  const res = createProject(state, name);
+  if (res.error) return res;
+  state = res.state;
+  persist();
+  notify('sidebar');
+  return res;
+}
+
+export function renameProjectAction(projectId, newName) {
+  const res = renameProject(state, projectId, newName);
+  if (res.error) return res;
+  state = res.state;
+  persist();
+  notify('sidebar');
+  return res;
+}
+
+export function deleteProjectAction(projectId) {
+  state = deleteProject(state, projectId);
+  persist();
+  notify('sidebar');
+}
+
+export function moveDocumentToProjectAction(docId, projectId) {
+  state = moveDocumentToProject(state, docId, projectId);
+  persist();
+  notify('sidebar');
+}
+
+export function toggleProjectOpenAction(projectId) {
+  state = toggleProjectOpen(state, projectId);
+  persist();
+  notify('sidebar');
+}
+
+export function createRoutineAction(input) {
+  const res = createRoutine(state, input, Date.now());
+  if (res.error) return res;
+  state = res.state;
+  persist();
+  notify('sidebar');
+  return res;
+}
+
+export function updateRoutineAction(routineId, patch) {
+  const res = updateRoutine(state, routineId, patch, Date.now());
+  if (res.error) return res;
+  state = res.state;
+  persist();
+  notify('sidebar');
+  return res;
+}
+
+export function deleteRoutineAction(routineId) {
+  state = deleteRoutine(state, routineId);
+  persist();
+  notify('sidebar');
+}
+
+export function toggleRoutineEnabledAction(routineId) {
+  state = toggleRoutineEnabled(state, routineId, Date.now());
+  persist();
+  notify('sidebar');
+}
+
+// --- Scheduler & FIFO Queue Coordinator ---
+
+function buildOverlayPayload(routine, scheduledTime, firedAt, isPreview) {
+  return {
+    id: routine.id,
+    title: routine.title,
+    note: routine.note || '',
+    scheduledTime,
+    firedAt,
+    soundEnabled: Boolean(state.settings.overlaySoundEnabled),
+    volume: typeof state.settings.overlayVolume === 'number' ? state.settings.overlayVolume : 0.7,
+    isPreview: Boolean(isPreview)
+  };
+}
+
+function pruneQueue() {
+  for (let idx = pendingOverlayQueue.length - 1; idx >= 0; idx -= 1) {
+    const entry = pendingOverlayQueue[idx];
+    if (entry.isPreview) continue;
+    const latest = state.routines.find((r) => r.id === entry.id);
+    if (!latest || (!latest.enabled && latest.schedule?.kind === 'weekly')) {
+      pendingOverlayQueue.splice(idx, 1);
+    }
+  }
+}
+
+async function flushOverlayQueue() {
+  if (overlayActive) return;
+  pruneQueue();
+  const next = pendingOverlayQueue.shift();
+  if (!next) return;
+
+  overlayActive = true;
+  let timerId = null;
+  try {
+    await Promise.race([
+      invokeShowOverlay(next),
+      new Promise((_, reject) => {
+        timerId = setTimeout(() => reject(new Error('show_routine_overlay IPC timeout')), 5000);
+      })
+    ]);
+  } catch (err) {
+    console.error('Failed to show routine overlay:', err);
+    overlayActive = false;
+    setTimeout(flushOverlayQueue, 50);
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
+  }
+}
+
+export function evaluateRoutinesNow(nowWall = Date.now()) {
+  const { dueRoutines, updatedRoutines } = evaluateRoutinesTick({
+    routines: state.routines,
+    nowWall,
+    lastTickWall,
+    appStartedAtMinute
+  });
+  lastTickWall = nowWall;
+
+  if (JSON.stringify(updatedRoutines) !== JSON.stringify(state.routines)) {
+    state.routines = updatedRoutines;
+    persist();
+    notify('sidebar');
+  }
+
+  for (const due of dueRoutines) {
+    pendingOverlayQueue.push(
+      buildOverlayPayload(due.routine, due.scheduledTime, due.firedAt, false)
+    );
+  }
+
+  if (dueRoutines.length > 0) {
+    void flushOverlayQueue();
+  }
+}
+
+export function triggerRoutineTest(routineId) {
+  const routine = state.routines.find((r) => r.id === routineId);
+  if (!routine) return;
+  pendingOverlayQueue.push(
+    buildOverlayPayload(routine, routine.time, new Date().toISOString(), true)
+  );
+  void flushOverlayQueue();
+}
+
+export function handleOverlayDismissed() {
+  overlayActive = false;
+  void flushOverlayQueue();
+}
+
+export async function startScheduler() {
+  await listenRoutineDismissed(() => {
+    handleOverlayDismissed();
+  });
+
+  if (!schedulerInterval) {
+    schedulerInterval = setInterval(() => {
+      evaluateRoutinesNow(Date.now());
+    }, 1000);
+  }
+
+  if (!visibilityBound) {
+    visibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        evaluateRoutinesNow(Date.now());
+      }
+    });
+  }
+}
+
+export function stopScheduler() {
+  if (schedulerInterval) {
+    clearInterval(schedulerInterval);
+    schedulerInterval = null;
+  }
+}
