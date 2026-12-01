@@ -121,6 +121,26 @@ export async function setWidgetToolwindow(isToolwindow) {
   } catch {}
 }
 
+export async function getAutostartEnabled() {
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (typeof invoke !== 'function') return null;
+  try {
+    return Boolean(await invoke('get_autostart_enabled'));
+  } catch {
+    return null;
+  }
+}
+
+export async function setAutostartEnabled(enabled) {
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (typeof invoke !== 'function') return null;
+  try {
+    return Boolean(await invoke('set_autostart_enabled', { enabled: Boolean(enabled) }));
+  } catch {
+    return null;
+  }
+}
+
 export async function bindWindowMoved(handler) {
   const win = getCurrentTauriWindow();
   if (!win?.onMoved) return () => {};

@@ -6,9 +6,9 @@ Espacio de trabajo minimalista para Windows construido con **Tauri v2** (Rust + 
 
 ## Descarga e instalación (Windows x64)
 
-1. Descargá el instalador `Apex_1.0.0_x64-setup.exe` desde la sección [**Releases**](https://github.com/TodoTobi/apex/releases/latest).
-2. Ejecutá el instalador. El paquete NSIS verifica automáticamente si tu equipo tiene **Microsoft Edge WebView2 Runtime** y lo instala en caso de faltar.
-3. Si Windows SmartScreen muestra un aviso porque el binario no tiene firma comercial, seleccioná **Más información → Ejecutar de todas formas**.
+1. Descargá el instalador **`.msi`** (`Apex_1.0.1_x64_en-US.msi`, recomendado) o el instalador alternativo `-setup.exe` desde [**Releases**](https://github.com/TodoTobi/apex/releases/latest).
+2. Ejecutá el instalador. El paquete verifica automáticamente si tu equipo tiene **Microsoft Edge WebView2 Runtime**.
+3. Si Windows SmartScreen o tu antivirus muestran un aviso por ser un binario sin firma comercial, seleccioná **Más información → Ejecutar de todas formas** (el formato `.msi` reduce falsos positivos frente a `.exe` auto-extraíbles).
 
 ---
 
@@ -19,7 +19,7 @@ Espacio de trabajo minimalista para Windows construido con **Tauri v2** (Rust + 
   - **Estudio (`1180 × 780`):** vista completa con barra lateral, organización por proyectos (`Docs`, `Proy.`, `Tareas`, `Archivados`), editor enriquecido, comentarios laterales y exportación a Markdown (`.md`).
   - **Island (`210 × 80`):** cápsula compacta flotante para mantener la app a mano sin ocupar pantalla.
 - **Rutinas y recordatorios (`overlay`):** alertas programables por hora y días de la semana en ventana de pantalla completa, con audio sintetizado por Web Audio API y botón *Hold-to-Dismiss*.
-- **Integración nativa en Windows:** instancia única (`tauri-plugin-single-instance`), inicio automático con el sistema (`tauri-plugin-autostart`), ventana sin bordes con transparencia/DWM y persistencia local (`localStorage`).
+- **Integración nativa en Windows:** instancia única (`tauri-plugin-single-instance`), inicio automático opcional con el sistema desde **Configuración → Iniciar con Windows** (`tauri-plugin-autostart`), ventana sin bordes con transparencia/DWM y persistencia local (`localStorage`).
 
 ---
 
@@ -54,8 +54,9 @@ npm run dev
 npm run build
 ```
 
-El instalador generado queda en:
-`src-tauri/target/release/bundle/nsis/Apex_1.0.0_x64-setup.exe`
+Los instaladores generados quedan en:
+- `src-tauri/target/release/bundle/msi/Apex_1.0.1_x64_en-US.msi`
+- `src-tauri/target/release/bundle/nsis/Apex_1.0.1_x64-setup.exe`
 
 ---
 

@@ -1,6 +1,6 @@
 [package]
 name = "apex-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Minimalist Windows desktop workspace for notes, priorities, and routine reminders."
 authors = ["TodoTobi"]
 edition = "2024"
