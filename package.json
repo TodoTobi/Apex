@@ -1,9 +1,13 @@
 {
   "name": "apex-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Minimalist Windows desktop workspace for notes, priorities, and routine reminders built with Tauri v2.",
   "type": "module",
   "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test": "node --test tests/domain.test.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {
