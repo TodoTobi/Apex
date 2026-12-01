@@ -581,6 +581,32 @@ async fn set_widget_toolwindow(
     Ok(())
 }
 
+#[tauri::command]
+fn get_autostart_enabled(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("Forbidden caller window".to_string());
+    }
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_autostart_enabled(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    enabled: bool,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("Forbidden caller window".to_string());
+    }
+    let manager = app.autolaunch();
+    if enabled {
+        manager.enable().map_err(|e| e.to_string())?;
+    } else {
+        manager.disable().map_err(|e| e.to_string())?;
+    }
+    manager.is_enabled().map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -639,13 +665,10 @@ pub fn run() {
             overlay_ready,
             overlay_presented,
             hide_routine_overlay,
-            set_widget_toolwindow
+            set_widget_toolwindow,
+            get_autostart_enabled,
+            set_autostart_enabled
         ])
-        .setup(|app| {
-            let autostart_manager = app.autolaunch();
-            let _ = autostart_manager.enable();
-            Ok(())
-        })
         .run(tauri::generate_context!())
         .expect("Error al ejecutar Apex Desktop");
 }

@@ -2,6 +2,7 @@ import { loadState, saveState } from './infra-storage.js';
 import {
   applyWindowGeometry,
   bindWindowMoved,
+  getAutostartEnabled,
   getAvailableMonitors,
   getCurrentMonitor,
   getOuterPosition,
@@ -9,6 +10,7 @@ import {
   isTauriEnv,
   listenRoutineDismissed,
   setAlwaysOnTop,
+  setAutostartEnabled,
   setWidgetToolwindow
 } from './infra-tauri.js';
 import {
@@ -36,6 +38,7 @@ const DEFAULT_STATE = {
   settings: {
     hasBackdrop: false,
     alwaysOnTop: false,
+    autostart: false,
     fontScale: 'normal',
     overlaySoundEnabled: true,
     overlayVolume: 0.7
@@ -256,11 +259,19 @@ export async function toggleWidgetMode() {
 }
 
 export async function toggleSetting(key) {
-  state.settings[key] = !state.settings[key];
+  const nextValue = !state.settings[key];
+  state.settings[key] = nextValue;
   persist();
   notify('settings');
   if (key === 'alwaysOnTop' && state.windowMode !== 'island') {
     await setAlwaysOnTop(Boolean(state.settings.alwaysOnTop));
+  } else if (key === 'autostart') {
+    const applied = await setAutostartEnabled(nextValue);
+    if (applied !== null && applied !== state.settings.autostart) {
+      state.settings.autostart = applied;
+      persist();
+      notify('settings');
+    }
   }
 }
 
@@ -280,6 +291,15 @@ export function setOverlayVolume(volume) {
 
 export async function initWindowLifecycle() {
   await transitionWindowMode(state.windowMode || 'mini');
+
+  if (isTauriEnv()) {
+    const osAutostart = await getAutostartEnabled();
+    if (osAutostart !== null && osAutostart !== Boolean(state.settings.autostart)) {
+      state.settings.autostart = osAutostart;
+      persist();
+      notify('settings');
+    }
+  }
 
   if (!movedUnlisten && isTauriEnv()) {
     movedUnlisten = await bindWindowMoved(async ({ payload }) => {

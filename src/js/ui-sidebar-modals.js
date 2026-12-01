@@ -223,6 +223,7 @@ export function applySettingsUI() {
   document.body.classList.toggle('has-backdrop', Boolean(state.settings.hasBackdrop));
   document.getElementById('switchBackdrop')?.classList.toggle('active', Boolean(state.settings.hasBackdrop));
   document.getElementById('switchAlwaysOnTop')?.classList.toggle('active', Boolean(state.settings.alwaysOnTop));
+  document.getElementById('switchAutostart')?.classList.toggle('active', Boolean(state.settings.autostart));
   document.getElementById('switchOverlaySound')?.classList.toggle('active', Boolean(state.settings.overlaySoundEnabled));
 
   const volInput = document.getElementById('rangeOverlayVolume');
