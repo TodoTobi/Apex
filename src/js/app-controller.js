@@ -31,6 +31,20 @@ import {
   toggleRoutineEnabled,
   updateRoutine
 } from './domain-routines.js';
+import {
+  DEFAULT_CALENDAR_SETTINGS,
+  DEFAULT_CALENDAR_TEMPLATES,
+  createCalendarBlock,
+  deleteCalendarBlock,
+  evaluateCalendarRemindersTick,
+  getDemoCalendarBlocks,
+  moveCalendarBlock,
+  normalizeCalendarSettings,
+  resizeCalendarBlock,
+  unlinkDocFromCalendarBlocks,
+  unlinkProjectFromCalendarBlocks,
+  updateCalendarBlock
+} from './domain-calendar.js';
 
 const DEFAULT_STATE = {
   windowMode: 'mini',
@@ -41,7 +55,8 @@ const DEFAULT_STATE = {
     autostart: false,
     fontScale: 'normal',
     overlaySoundEnabled: true,
-    overlayVolume: 0.7
+    overlayVolume: 0.7,
+    calendar: { ...DEFAULT_CALENDAR_SETTINGS }
   },
   activeTab: 'docs',
   activeDocId: 'doc-1',
@@ -53,6 +68,8 @@ const DEFAULT_STATE = {
     { id: 'proj-2', name: 'Arquitectura', open: true }
   ],
   routines: [],
+  calendarBlocks: [],
+  calendarTemplates: structuredClone(DEFAULT_CALENDAR_TEMPLATES),
   documents: [
     {
       id: 'doc-1',
@@ -103,6 +120,15 @@ let lastTickWall = Date.now();
 let appStartedAtMinute = 0;
 let overlayActive = false;
 const pendingOverlayQueue = [];
+const MAX_CALENDAR_UNDO = 35;
+let calendarUndoStack = [];
+
+function pushCalendarUndo() {
+  calendarUndoStack.push(structuredClone(state.calendarBlocks || []));
+  if (calendarUndoStack.length > MAX_CALENDAR_UNDO) {
+    calendarUndoStack.shift();
+  }
+}
 
 function getMinuteFloor(ms) {
   const d = new Date(ms);
@@ -159,6 +185,12 @@ export function initAppState() {
     content: sanitizeDocumentHtml(doc.content || '')
   }));
   state.routines = disableExpiredOnceRoutines(state.routines, nowWall);
+  state.settings.calendar = normalizeCalendarSettings(state.settings?.calendar);
+  state.calendarBlocks = Array.isArray(state.calendarBlocks) ? state.calendarBlocks : [];
+  state.calendarTemplates = Array.isArray(state.calendarTemplates) && state.calendarTemplates.length > 0
+    ? state.calendarTemplates
+    : structuredClone(DEFAULT_CALENDAR_TEMPLATES);
+  calendarUndoStack = [];
   if (!getActiveDoc() && state.documents.length > 0) {
     state.activeDocId = state.documents[0].id;
   }
@@ -342,6 +374,9 @@ export function setActiveProject(projectId) {
 
 export function selectDocument(docId) {
   state.activeDocId = docId;
+  if (state.activeTab === 'calendar') {
+    state.activeTab = 'docs';
+  }
   persist();
   notify('document');
   notify('sidebar');
@@ -367,7 +402,7 @@ export function createNewDocumentAction() {
   };
   state.documents.unshift(newDoc);
   state.activeDocId = newDoc.id;
-  if (state.activeTab === 'archived' || state.activeTab === 'tasks') {
+  if (state.activeTab === 'archived' || state.activeTab === 'tasks' || state.activeTab === 'calendar') {
     state.activeTab = 'docs';
   }
   persist();
@@ -408,12 +443,14 @@ export function toggleArchiveDocAction(docId) {
 export function deleteDocumentAction(docId) {
   if (state.documents.length <= 1) return false;
   state.documents = state.documents.filter((d) => d.id !== docId);
+  state = unlinkDocFromCalendarBlocks(state, docId);
   if (state.activeDocId === docId) {
     state.activeDocId = state.documents[0].id;
     notify('document');
   }
   persist();
   notify('sidebar');
+  notify('calendar');
   return true;
 }
 
@@ -436,9 +473,10 @@ export function renameProjectAction(projectId, newName) {
 }
 
 export function deleteProjectAction(projectId) {
-  state = deleteProject(state, projectId);
+  state = unlinkProjectFromCalendarBlocks(deleteProject(state, projectId), projectId);
   persist();
   notify('sidebar');
+  notify('calendar');
 }
 
 export function moveDocumentToProjectAction(docId, projectId) {
@@ -459,6 +497,7 @@ export function createRoutineAction(input) {
   state = res.state;
   persist();
   notify('sidebar');
+  notify('calendar');
   return res;
 }
 
@@ -468,6 +507,7 @@ export function updateRoutineAction(routineId, patch) {
   state = res.state;
   persist();
   notify('sidebar');
+  notify('calendar');
   return res;
 }
 
@@ -475,26 +515,150 @@ export function deleteRoutineAction(routineId) {
   state = deleteRoutine(state, routineId);
   persist();
   notify('sidebar');
+  notify('calendar');
 }
 
 export function toggleRoutineEnabledAction(routineId) {
   state = toggleRoutineEnabled(state, routineId, Date.now());
   persist();
   notify('sidebar');
+  notify('calendar');
+}
+
+// --- Calendar state & actions ---
+
+export function isCalendarActive() {
+  return state.activeTab === 'calendar';
+}
+
+export function canUndoCalendar() {
+  return calendarUndoStack.length > 0;
+}
+
+export function updateCalendarSetting(key, value) {
+  const current = normalizeCalendarSettings(state.settings?.calendar);
+  state.settings.calendar = normalizeCalendarSettings({ ...current, [key]: value });
+  persist();
+  notify('settings');
+  notify('calendar');
+}
+
+export function createCalendarBlockAction(input) {
+  const res = createCalendarBlock(state, input, Date.now());
+  if (res.error) return res;
+  pushCalendarUndo();
+  state = res.state;
+  persist();
+  notify('calendar');
+  notify('sidebar');
+  return res;
+}
+
+export function updateCalendarBlockAction(blockId, patch) {
+  const res = updateCalendarBlock(state, blockId, patch, Date.now());
+  if (res.error) return res;
+  pushCalendarUndo();
+  state = res.state;
+  persist();
+  notify('calendar');
+  notify('sidebar');
+  return res;
+}
+
+export function moveCalendarBlockAction(blockId, target) {
+  const res = moveCalendarBlock(state, blockId, target, Date.now());
+  if (res.error) return res;
+  pushCalendarUndo();
+  state = res.state;
+  persist();
+  notify('calendar');
+  notify('sidebar');
+  return res;
+}
+
+export function resizeCalendarBlockAction(blockId, newEnd) {
+  const res = resizeCalendarBlock(state, blockId, newEnd, 15, Date.now());
+  if (res.error) return res;
+  pushCalendarUndo();
+  state = res.state;
+  persist();
+  notify('calendar');
+  notify('sidebar');
+  return res;
+}
+
+export function deleteCalendarBlockAction(blockId) {
+  const exists = (state.calendarBlocks || []).some((b) => b.id === blockId);
+  if (!exists) return false;
+  pushCalendarUndo();
+  state = deleteCalendarBlock(state, blockId);
+  persist();
+  notify('calendar');
+  notify('sidebar');
+  return true;
+}
+
+export function undoCalendarAction() {
+  if (calendarUndoStack.length === 0) return false;
+  state = {
+    ...state,
+    calendarBlocks: calendarUndoStack.pop()
+  };
+  persist();
+  notify('calendar');
+  notify('sidebar');
+  return true;
+}
+
+export function restoreDemoCalendarBlocksAction() {
+  pushCalendarUndo();
+  state = {
+    ...state,
+    calendarBlocks: getDemoCalendarBlocks(new Date())
+  };
+  persist();
+  notify('calendar');
+  notify('sidebar');
+}
+
+export function openLinkedDocument(docId) {
+  const doc = (state.documents || []).find((d) => d.id === docId);
+  if (!doc) return false;
+  state.activeDocId = doc.id;
+  state.activeTab = doc.archived ? 'archived' : 'docs';
+  persist();
+  notify('document');
+  notify('sidebar');
+  return true;
+}
+
+export function openLinkedProject(projectId) {
+  const proj = (state.projects || []).find((p) => p.id === projectId);
+  if (!proj) return false;
+  state = {
+    ...state,
+    activeProjectId: proj.id,
+    activeTab: 'projects',
+    projects: (state.projects || []).map((p) => (p.id === proj.id ? { ...p, open: true } : p))
+  };
+  persist();
+  notify('sidebar');
+  return true;
 }
 
 // --- Scheduler & FIFO Queue Coordinator ---
 
-function buildOverlayPayload(routine, scheduledTime, firedAt, isPreview) {
+function buildOverlayPayload(item, scheduledTime, firedAt, isPreview, source = 'routine') {
   return {
-    id: routine.id,
-    title: routine.title,
-    note: routine.note || '',
+    id: item.id,
+    title: item.title,
+    note: item.note || '',
     scheduledTime,
     firedAt,
     soundEnabled: Boolean(state.settings.overlaySoundEnabled),
     volume: typeof state.settings.overlayVolume === 'number' ? state.settings.overlayVolume : 0.7,
-    isPreview: Boolean(isPreview)
+    isPreview: Boolean(isPreview),
+    source
   };
 }
 
@@ -502,6 +666,13 @@ function pruneQueue() {
   for (let idx = pendingOverlayQueue.length - 1; idx >= 0; idx -= 1) {
     const entry = pendingOverlayQueue[idx];
     if (entry.isPreview) continue;
+    if (entry.source === 'calendar') {
+      const latest = (state.calendarBlocks || []).find((b) => b.id === entry.id);
+      if (!latest || !latest.remind) {
+        pendingOverlayQueue.splice(idx, 1);
+      }
+      continue;
+    }
     const latest = state.routines.find((r) => r.id === entry.id);
     if (!latest || (!latest.enabled && latest.schedule?.kind === 'weekly')) {
       pendingOverlayQueue.splice(idx, 1);
@@ -517,9 +688,10 @@ async function flushOverlayQueue() {
 
   overlayActive = true;
   let timerId = null;
+  const { source: _source, ...ipcPayload } = next;
   try {
     await Promise.race([
-      invokeShowOverlay(next),
+      invokeShowOverlay(ipcPayload),
       new Promise((_, reject) => {
         timerId = setTimeout(() => reject(new Error('show_routine_overlay IPC timeout')), 5000);
       })
@@ -534,27 +706,47 @@ async function flushOverlayQueue() {
 }
 
 export function evaluateRoutinesNow(nowWall = Date.now()) {
+  const prevTickWall = lastTickWall;
   const { dueRoutines, updatedRoutines } = evaluateRoutinesTick({
     routines: state.routines,
     nowWall,
-    lastTickWall,
+    lastTickWall: prevTickWall,
+    appStartedAtMinute
+  });
+  const { dueBlocks, updatedBlocks } = evaluateCalendarRemindersTick({
+    blocks: state.calendarBlocks,
+    nowWall,
+    lastTickWall: prevTickWall,
     appStartedAtMinute
   });
   lastTickWall = nowWall;
 
-  if (JSON.stringify(updatedRoutines) !== JSON.stringify(state.routines)) {
-    state.routines = updatedRoutines;
+  const routinesChanged = JSON.stringify(updatedRoutines) !== JSON.stringify(state.routines);
+  const blocksChanged = JSON.stringify(updatedBlocks) !== JSON.stringify(state.calendarBlocks);
+
+  if (routinesChanged) state.routines = updatedRoutines;
+  if (blocksChanged) state.calendarBlocks = updatedBlocks;
+
+  if (routinesChanged || blocksChanged) {
     persist();
-    notify('sidebar');
+    if (routinesChanged) notify('sidebar');
+    if (blocksChanged) notify('calendar');
   }
 
   for (const due of dueRoutines) {
     pendingOverlayQueue.push(
-      buildOverlayPayload(due.routine, due.scheduledTime, due.firedAt, false)
+      buildOverlayPayload(due.routine, due.scheduledTime, due.firedAt, false, 'routine')
     );
   }
 
-  if (dueRoutines.length > 0) {
+  for (const due of dueBlocks) {
+    const title = `${due.block.emoji ? due.block.emoji + ' ' : ''}${due.block.title}`;
+    pendingOverlayQueue.push(
+      buildOverlayPayload({ ...due.block, title }, due.scheduledTime, due.firedAt, false, 'calendar')
+    );
+  }
+
+  if (dueRoutines.length > 0 || dueBlocks.length > 0) {
     void flushOverlayQueue();
   }
 }

@@ -3,6 +3,7 @@ import {
   getState,
   initAppState,
   initWindowLifecycle,
+  isCalendarActive,
   onWindowModeChange,
   setFontScale,
   setOverlayVolume,
@@ -10,7 +11,8 @@ import {
   subscribe,
   switchTab,
   toggleSetting,
-  transitionWindowMode
+  transitionWindowMode,
+  updateCalendarSetting
 } from './app-controller.js';
 import { windowControl } from './infra-tauri.js';
 import {
@@ -24,6 +26,7 @@ import {
   insertDivider,
   loadActiveDocument,
   openCommentComposer,
+  renderWidgetCalendarPill,
   renderWidgetChecklist,
   selectNodeContents
 } from './ui-editor.js';
@@ -41,8 +44,20 @@ import {
   isAnyModalOpen,
   isClockPickerOpen,
   renderSidebar,
+  syncStudioCanvasVisibility,
   toggleSettingsModal
 } from './ui-sidebar-modals.js';
+import {
+  bindCalendarListeners,
+  cancelActiveCalendarGesture,
+  closeCalendarBlockModal,
+  handleCalendarAction,
+  handleCalendarKeydown,
+  openCalendarBlockModal,
+  renderCalendarView,
+  scrollCalendarToHour,
+  syncCalendarDockUI
+} from './ui-calendar.js';
 
 function handleGlobalClick(e) {
   const backdrop = e.target;
@@ -62,6 +77,10 @@ function handleGlobalClick(e) {
     closeRoutineModal();
     return;
   }
+  if (backdrop?.id === 'calendarBlockModal') {
+    closeCalendarBlockModal();
+    return;
+  }
 
   const winBtn = e.target.closest('[data-window-action]');
   if (winBtn) {
@@ -75,6 +94,7 @@ function handleGlobalClick(e) {
 
   const action = actionEl.dataset.action;
   if (handleSidebarAndModalAction(action, actionEl, e)) return;
+  if (handleCalendarAction(action, actionEl, e)) return;
 
   switch (action) {
     case 'transition-mode': {
@@ -95,7 +115,12 @@ function handleGlobalClick(e) {
       break;
     }
     case 'switch-tab':
-      if (actionEl.dataset.tab) switchTab(actionEl.dataset.tab);
+      if (actionEl.dataset.tab) {
+        switchTab(actionEl.dataset.tab);
+        if (actionEl.dataset.tab === 'calendar') {
+          setTimeout(() => scrollCalendarToHour(8), 20);
+        }
+      }
       break;
     case 'open-settings':
       toggleSettingsModal(true);
@@ -111,6 +136,10 @@ function handleGlobalClick(e) {
       break;
     case 'add-widget-task':
       addTaskFromWidget();
+      break;
+    case 'open-calendar-from-mini':
+      switchTab('calendar');
+      void transitionWindowMode('studio');
       break;
     case 'insert-checklist':
       insertChecklistItem();
@@ -142,6 +171,7 @@ function handleGlobalKeydown(e) {
   const state = getState();
 
   if (e.key === 'Escape') {
+    cancelActiveCalendarGesture();
     if (isClockPickerOpen()) {
       closeClockPicker();
       return;
@@ -152,6 +182,7 @@ function handleGlobalKeydown(e) {
     closeConfirmDeleteModal();
     closeProjectModal();
     closeRoutineModal();
+    closeCalendarBlockModal();
     return;
   }
 
@@ -168,22 +199,42 @@ function handleGlobalKeydown(e) {
     if (key === 'n') {
       if (!isAnyModalOpen()) {
         e.preventDefault();
-        createNewDocumentAction();
-        setTimeout(() => {
-          selectNodeContents(document.getElementById('docTitle'));
-        }, 40);
+        if (isCalendarActive()) {
+          openCalendarBlockModal(null);
+        } else {
+          createNewDocumentAction();
+          setTimeout(() => {
+            selectNodeContents(document.getElementById('docTitle'));
+          }, 40);
+        }
       }
+      return;
     }
   }
+
+  handleCalendarKeydown(e);
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
   initAppState();
 
   subscribe((_, reason) => {
-    if (reason === 'sidebar') renderSidebar();
+    if (reason === 'sidebar') {
+      renderSidebar();
+      syncStudioCanvasVisibility();
+      if (isCalendarActive()) renderCalendarView();
+    }
     if (reason === 'settings') applySettingsUI();
     if (reason === 'document') loadActiveDocument();
+    if (reason === 'calendar') {
+      if (getState().windowMode === 'mini') {
+        renderWidgetCalendarPill();
+      } else if (isCalendarActive()) {
+        renderCalendarView();
+      } else {
+        syncCalendarDockUI();
+      }
+    }
   });
 
   onWindowModeChange((mode) => {
@@ -192,12 +243,17 @@ window.addEventListener('DOMContentLoaded', async () => {
       renderWidgetChecklist();
     } else if (mode === 'studio') {
       loadActiveDocument();
+      if (isCalendarActive()) {
+        renderCalendarView();
+        setTimeout(() => scrollCalendarToHour(8), 40);
+      }
     }
   });
 
   bindQuotaBanner();
   bindClockPickerEvents();
   bindEditorListeners();
+  bindCalendarListeners();
 
   document.addEventListener('click', handleGlobalClick);
   document.addEventListener('keydown', handleGlobalKeydown);
@@ -218,6 +274,13 @@ window.addEventListener('DOMContentLoaded', async () => {
     setOverlayVolume(e.target.value);
   });
 
+  document.getElementById('calSettingStartHour')?.addEventListener('change', (e) => {
+    updateCalendarSetting('startHour', Number(e.target.value));
+  });
+  document.getElementById('calSettingEndHour')?.addEventListener('change', (e) => {
+    updateCalendarSetting('endHour', Number(e.target.value));
+  });
+
   document.getElementById('projectNameInput')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -227,7 +290,11 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   applySettingsUI();
   renderSidebar();
+  syncStudioCanvasVisibility();
   loadActiveDocument();
+  if (isCalendarActive()) {
+    renderCalendarView();
+  }
   await startScheduler();
   try {
     await initWindowLifecycle();

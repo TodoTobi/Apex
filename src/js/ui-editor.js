@@ -7,6 +7,7 @@ import {
   updateActiveDocTitle
 } from './app-controller.js';
 import { sanitizeDocumentHtml } from './domain-workspace.js';
+import { BLOCK_COLORS, getActiveOrNextBlockToday, minsToTime } from './domain-calendar.js';
 import { escapeHtml } from './ui-sidebar-modals.js';
 
 let savedSelectionRange = null;
@@ -70,7 +71,37 @@ function syncEditorToState() {
   updateActiveDocContent(editorEl.innerHTML);
 }
 
+export function renderWidgetCalendarPill() {
+  const pill = document.getElementById('widgetCalendarPill');
+  if (!pill) return;
+
+  const match = getActiveOrNextBlockToday(getState().calendarBlocks || [], new Date());
+  if (!match) {
+    pill.classList.add('hidden');
+    pill.innerHTML = '';
+    return;
+  }
+
+  const { status, block } = match;
+  const pal = BLOCK_COLORS[block.color] || BLOCK_COLORS.toad;
+  const statusLabel = status === 'active' ? 'Ahora' : 'Próximo';
+  const timeLabel = status === 'active'
+    ? `hasta ${minsToTime(block.end)}`
+    : minsToTime(block.start);
+
+  pill.innerHTML = `
+    <div class="flex items-center gap-2 min-w-0 flex-1">
+      <span class="w-2 h-2 rounded-full shrink-0" style="background:${pal.bg}"></span>
+      <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-500 shrink-0">${statusLabel}</span>
+      <span class="text-[12px] font-semibold text-neutral-900 truncate">${escapeHtml(block.emoji || '⭐')} ${escapeHtml(block.title)}</span>
+    </div>
+    <span class="text-[11px] font-semibold text-neutral-500 tabular-nums shrink-0">${timeLabel}</span>
+  `;
+  pill.classList.remove('hidden');
+}
+
 export function renderWidgetChecklist() {
+  renderWidgetCalendarPill();
   const doc = getActiveDoc();
   if (!doc) return;
 

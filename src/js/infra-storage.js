@@ -48,9 +48,19 @@ export function loadState(defaults, storage = globalThis.localStorage) {
       projects: Array.isArray(parsed.projects) ? parsed.projects : base.projects,
       documents: Array.isArray(parsed.documents) && parsed.documents.length > 0 ? parsed.documents : base.documents,
       routines: Array.isArray(parsed.routines) ? parsed.routines : [],
+      calendarBlocks: Array.isArray(parsed.calendarBlocks)
+        ? parsed.calendarBlocks
+        : (Array.isArray(base.calendarBlocks) ? base.calendarBlocks : []),
+      calendarTemplates: Array.isArray(parsed.calendarTemplates) && parsed.calendarTemplates.length > 0
+        ? parsed.calendarTemplates
+        : (Array.isArray(base.calendarTemplates) ? base.calendarTemplates : []),
       settings: {
         ...base.settings,
-        ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {})
+        ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}),
+        calendar: {
+          ...(base.settings?.calendar && typeof base.settings.calendar === 'object' ? base.settings.calendar : {}),
+          ...(parsed.settings?.calendar && typeof parsed.settings.calendar === 'object' ? parsed.settings.calendar : {})
+        }
       }
     };
 

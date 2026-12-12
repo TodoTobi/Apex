@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles/apex.css" />
+  <link rel="stylesheet" href="styles/calendar.css" />
 </head>
 <body>
 
@@ -106,7 +107,7 @@
             <svg class="w-4 h-4 flex-shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M12 5v14M5 12h14"/>
             </svg>
-            <span class="collapsible-text">Nuevo documento</span>
+            <span id="sidebarPrimaryCtaLabel" class="collapsible-text">Nuevo documento</span>
           </button>
 
           <div class="expanded-only flex items-center gap-0.5 bg-neutral-100/80 p-1 rounded-full">
@@ -119,10 +120,8 @@
             <button type="button" data-action="switch-tab" data-tab="tasks" id="tab-tasks" class="flex-1 py-1.5 text-[11px] font-medium rounded-full text-neutral-500 hover:text-neutral-900 transition-all">
               Tareas
             </button>
-            <button type="button" data-action="switch-tab" data-tab="archived" id="tab-archived" class="px-2 py-1.5 text-[11px] font-medium rounded-full text-neutral-500 hover:text-neutral-900 transition-all" title="Archivados">
-              <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                <rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>
-              </svg>
+            <button type="button" data-action="switch-tab" data-tab="calendar" id="tab-calendar" class="flex-1 py-1.5 text-[11px] font-medium rounded-full text-neutral-500 hover:text-neutral-900 transition-all">
+              Agenda
             </button>
           </div>
 
@@ -222,6 +221,8 @@
             <span id="widgetProgressBadge" class="text-[11px] font-semibold bg-neutral-100 text-neutral-700 px-2.5 py-1 rounded-full">0/0</span>
           </div>
 
+          <button type="button" id="widgetCalendarPill" data-action="open-calendar-from-mini" class="hidden mb-3 w-full flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-neutral-100/90 hover:bg-neutral-200/80 text-left transition-all" title="Abrir Agenda en Modo Estudio"></button>
+
           <div id="widgetTasksContainer" class="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto apex-scrollbar pr-1"></div>
 
           <button type="button" data-action="add-widget-task" class="mt-4 w-full py-2.5 px-4 rounded-2xl border border-neutral-200/80 hover:border-neutral-400 text-[12px] font-medium text-neutral-600 hover:text-neutral-950 flex items-center justify-center gap-2 transition-all">
@@ -232,52 +233,148 @@
           </button>
         </div>
 
+        <!-- C. VISTA AGENDA / CALENDARIO -->
+        <div id="calendarView" class="hidden flex-1 min-h-0 flex-col overflow-hidden">
+          <header class="px-6 pt-1 pb-3 flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-neutral-100">
+            <div>
+              <div id="calHeaderMeta" class="text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400 mb-0.5 tabular">SEMANA 50 · DICIEMBRE 2026</div>
+              <h1 id="calHeaderTitle" class="text-[22px] font-bold text-neutral-950 tracking-[-0.025em] leading-tight">Diciembre 2026</h1>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1">
+                <button type="button" data-action="cal-prev" class="w-8 h-8 rounded-full border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 flex items-center justify-center transition" title="Anterior">
+                  <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <button type="button" data-action="cal-today" class="h-8 px-3.5 rounded-full border border-neutral-200 bg-white text-[12px] font-semibold text-neutral-900 hover:bg-neutral-100 transition">Hoy</button>
+                <button type="button" data-action="cal-next" class="w-8 h-8 rounded-full border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 flex items-center justify-center transition" title="Siguiente">
+                  <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+
+              <div class="apex-segmented">
+                <button type="button" id="calViewBtnWeek" data-action="cal-set-view" data-view="week" class="apex-seg-btn active">Semana</button>
+                <button type="button" id="calViewBtnMonth" data-action="cal-set-view" data-view="month" class="apex-seg-btn">Mes</button>
+              </div>
+            </div>
+          </header>
+
+          <!-- Vista Semanal -->
+          <div id="calWeekContainer" class="flex-1 flex flex-col min-h-0 overflow-hidden px-4 pt-2.5 pb-3">
+            <div class="flex shrink-0 mb-2 pr-[8px]">
+              <div class="w-[48px] shrink-0"></div>
+              <div id="calWeekDaysHeader" class="flex-1 grid grid-cols-7 gap-[6px]"></div>
+            </div>
+
+            <div id="calWeekScrollArea" class="flex-1 overflow-y-auto apex-scrollbar relative pr-1">
+              <div class="flex relative min-h-full">
+                <div id="calTimeAxis" class="w-[48px] shrink-0 relative select-none z-10"></div>
+                <div id="calWeekColumns" class="flex-1 grid grid-cols-7 gap-[6px] relative pb-6"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Vista Mensual -->
+          <div id="calMonthContainer" class="hidden flex-1 flex-col min-h-0 overflow-hidden px-4 pt-2 pb-3">
+            <div class="grid grid-cols-7 gap-[6px] pb-2 text-center shrink-0">
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">Lun</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">Mar</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">Mié</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">Jue</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">Vie</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">Sáb</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">Dom</span>
+            </div>
+            <div id="calMonthGrid" class="flex-1 grid grid-cols-7 gap-[6px] auto-rows-fr overflow-y-auto apex-scrollbar pb-1 pr-1"></div>
+          </div>
+        </div>
+
       </main>
 
       <!-- 3. DOCK VERTICAL DERECHO -->
       <aside id="rightDock" class="apex-capsule w-[58px] flex-shrink-0 flex flex-col items-center py-5 gap-2">
-        <button type="button" data-action="insert-checklist" class="w-10 h-10 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-800 transition-all" title="Insertar tarea">
-          <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect width="18" height="18" x="3" y="3" rx="4"/><path d="m9 12 2 2 4-4"/>
-          </svg>
-        </button>
+        <div id="editorDockControls" class="flex flex-col items-center gap-2">
+          <button type="button" data-action="insert-checklist" class="w-10 h-10 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-800 transition-all" title="Insertar tarea">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect width="18" height="18" x="3" y="3" rx="4"/><path d="m9 12 2 2 4-4"/>
+            </svg>
+          </button>
 
-        <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
+          <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
 
-        <button type="button" data-action="block-format" data-tag="H1" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[12px] font-semibold text-neutral-700 transition-all" title="Encabezado 1">H1</button>
-        <button type="button" data-action="block-format" data-tag="H2" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[12px] font-semibold text-neutral-700 transition-all" title="Encabezado 2">H2</button>
-        <button type="button" data-action="block-format" data-tag="H3" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[12px] font-semibold text-neutral-700 transition-all" title="Encabezado 3">H3</button>
+          <button type="button" data-action="block-format" data-tag="H1" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[12px] font-semibold text-neutral-700 transition-all" title="Encabezado 1">H1</button>
+          <button type="button" data-action="block-format" data-tag="H2" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[12px] font-semibold text-neutral-700 transition-all" title="Encabezado 2">H2</button>
+          <button type="button" data-action="block-format" data-tag="H3" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[12px] font-semibold text-neutral-700 transition-all" title="Encabezado 3">H3</button>
 
-        <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
+          <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
 
-        <button type="button" data-action="exec-format" data-cmd="bold" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[13px] font-bold text-neutral-800 transition-all" title="Negrita">B</button>
-        <button type="button" data-action="exec-format" data-cmd="italic" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[13px] italic font-medium text-neutral-800 transition-all" title="Cursiva">I</button>
+          <button type="button" data-action="exec-format" data-cmd="bold" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[13px] font-bold text-neutral-800 transition-all" title="Negrita">B</button>
+          <button type="button" data-action="exec-format" data-cmd="italic" class="w-9 h-9 rounded-full hover:bg-neutral-100 text-[13px] italic font-medium text-neutral-800 transition-all" title="Cursiva">I</button>
 
-        <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
+          <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
 
-        <button type="button" data-action="exec-format" data-cmd="insertUnorderedList" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Viñetas">
-          <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/>
-          </svg>
-        </button>
+          <button type="button" data-action="exec-format" data-cmd="insertUnorderedList" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Viñetas">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/>
+            </svg>
+          </button>
 
-        <button type="button" data-action="exec-format" data-cmd="insertOrderedList" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Lista numerada">
-          <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>
-          </svg>
-        </button>
+          <button type="button" data-action="exec-format" data-cmd="insertOrderedList" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Lista numerada">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>
+            </svg>
+          </button>
 
-        <button type="button" data-action="block-format" data-tag="BLOCKQUOTE" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Cita">
-          <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>
-          </svg>
-        </button>
+          <button type="button" data-action="block-format" data-tag="BLOCKQUOTE" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Cita">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>
+            </svg>
+          </button>
 
-        <button type="button" data-action="insert-divider" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Separador">
-          <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="5" x2="19" y1="12" y2="12"/>
-          </svg>
-        </button>
+          <button type="button" data-action="insert-divider" class="w-9 h-9 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-all" title="Separador">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="5" x2="19" y1="12" y2="12"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="calendarDockControls" class="hidden flex-col items-center gap-1.5">
+          <button type="button" id="calDockViewBtn" data-action="cal-toggle-view" class="cal-dock-btn" title="Alternar Semana / Mes">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+          </button>
+
+          <button type="button" id="calDockTodayBtn" data-action="cal-today" class="cal-dock-btn" title="Ir a Hoy">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>
+            </svg>
+          </button>
+
+          <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
+
+          <button type="button" id="calDockScaleBtn" data-action="cal-cycle-scale" class="cal-dock-btn text-[11px] font-bold" title="Escala horaria: Compacto / Normal / Amplio">M</button>
+
+          <button type="button" id="calDockUndoBtn" data-action="cal-undo" class="cal-dock-btn" title="Deshacer (Ctrl+Z)" disabled>
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+            </svg>
+          </button>
+
+          <div class="w-5 h-[1px] bg-neutral-100 my-1"></div>
+
+          <button type="button" id="calDockSoundBtn" data-action="cal-toggle-sound" class="cal-dock-btn is-active" title="Sonido táctil ON/OFF">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+          </button>
+
+          <button type="button" id="calDockRoutinesBtn" data-action="cal-toggle-routines" class="cal-dock-btn is-active" title="Mostrar rutinas en la agenda">
+            <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+          </button>
+        </div>
       </aside>
 
     </div>
@@ -426,15 +523,20 @@
   <!-- MODAL DE CONFIGURACIÓN Y PERSONALIZACIÓN -->
   <div id="settingsModal" class="fixed inset-0 hidden z-50 bg-black/15 backdrop-blur-sm items-center justify-center">
     <div class="bg-white rounded-[32px] border border-neutral-200/80 shadow-2xl w-[400px] max-w-[92vw] max-h-[92vh] overflow-y-auto apex-scrollbar p-6 animate-pop">
-      <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center justify-between mb-4">
         <div>
           <h3 class="text-[14px] font-bold tracking-tight text-neutral-950">Configuración</h3>
-          <p class="text-[11px] text-neutral-400">Personaliza la apariencia y avisos</p>
+          <p class="text-[11px] text-neutral-400">Personaliza la apariencia, avisos y agenda</p>
         </div>
-        <span class="text-[10px] font-semibold bg-neutral-100 text-neutral-700 px-2.5 py-1 rounded-full">Apex v1.0.1</span>
+        <span class="text-[10px] font-semibold bg-neutral-100 text-neutral-700 px-2.5 py-1 rounded-full">Apex v1.1.0</span>
       </div>
 
-      <div class="space-y-3 text-[12px]">
+      <div class="apex-segmented w-full mb-4">
+        <button type="button" id="settingsTabGeneral" data-action="switch-settings-tab" data-settings-tab="general" class="apex-seg-btn flex-1 active">General</button>
+        <button type="button" id="settingsTabCalendar" data-action="switch-settings-tab" data-settings-tab="calendar" class="apex-seg-btn flex-1">Agenda</button>
+      </div>
+
+      <div id="settingsPanelGeneral" class="space-y-3 text-[12px]">
         <div class="flex items-center justify-between py-2.5 px-3.5 bg-neutral-50 rounded-2xl">
           <div class="pr-3">
             <div class="font-semibold text-neutral-900">Fondo contenedor blanco</div>
@@ -485,6 +587,68 @@
         </div>
       </div>
 
+      <div id="settingsPanelCalendar" class="hidden space-y-3 text-[12px]">
+        <div class="flex items-center justify-between py-2.5 px-3.5 bg-neutral-50 rounded-2xl">
+          <div class="pr-3">
+            <div class="font-semibold text-neutral-900">Sonidos táctiles</div>
+            <div class="text-[11px] text-neutral-400">Audio sutil al arrastrar, encajar y soltar bloques</div>
+          </div>
+          <div id="switchCalSound" data-action="cal-setting-toggle" data-cal-setting="sound" class="apex-switch"></div>
+        </div>
+
+        <div class="flex items-center justify-between py-2.5 px-3.5 bg-neutral-50 rounded-2xl">
+          <div class="pr-3">
+            <div class="font-semibold text-neutral-900">Partículas al soltar</div>
+            <div class="text-[11px] text-neutral-400">Micro-destello al encajar un bloque en el horario</div>
+          </div>
+          <div id="switchCalParticles" data-action="cal-setting-toggle" data-cal-setting="particles" class="apex-switch"></div>
+        </div>
+
+        <div class="flex items-center justify-between py-2.5 px-3.5 bg-neutral-50 rounded-2xl">
+          <div class="pr-3">
+            <div class="font-semibold text-neutral-900">Mostrar rutinas en Agenda</div>
+            <div class="text-[11px] text-neutral-400">Proyecta tus alarmas de Tareas sobre los carriles</div>
+          </div>
+          <div id="switchCalShowRoutines" data-action="cal-setting-toggle" data-cal-setting="showRoutines" class="apex-switch"></div>
+        </div>
+
+        <div class="flex items-center justify-between py-2.5 px-3.5 bg-neutral-50 rounded-2xl">
+          <span class="font-semibold text-neutral-900">Precisión (Snap)</span>
+          <div class="flex items-center gap-1 bg-neutral-200/70 p-1 rounded-full">
+            <button type="button" id="calSnap-15" data-action="cal-setting-snap" data-snap="15" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white text-neutral-950 shadow-sm transition-all">15 min</button>
+            <button type="button" id="calSnap-30" data-action="cal-setting-snap" data-snap="30" class="px-2.5 py-1 rounded-full text-[11px] font-medium text-neutral-600 transition-all">30 min</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between py-2.5 px-3.5 bg-neutral-50 rounded-2xl">
+          <span class="font-semibold text-neutral-900">Escala horaria</span>
+          <div class="flex items-center gap-1 bg-neutral-200/70 p-1 rounded-full">
+            <button type="button" id="calScale-compact" data-action="cal-setting-scale" data-scale="compact" class="px-2.5 py-1 rounded-full text-[11px] font-medium text-neutral-600 transition-all">Compacto</button>
+            <button type="button" id="calScale-normal" data-action="cal-setting-scale" data-scale="normal" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white text-neutral-950 shadow-sm transition-all">Normal</button>
+            <button type="button" id="calScale-large" data-action="cal-setting-scale" data-scale="large" class="px-2.5 py-1 rounded-full text-[11px] font-medium text-neutral-600 transition-all">Amplio</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 py-2.5 px-3.5 bg-neutral-50 rounded-2xl">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Hora inicio</label>
+            <select id="calSettingStartHour" class="w-full px-3 py-1.5 rounded-xl bg-white border border-neutral-200 text-[12px] font-semibold text-neutral-900 tabular"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Hora fin</label>
+            <select id="calSettingEndHour" class="w-full px-3 py-1.5 rounded-xl bg-white border border-neutral-200 text-[12px] font-semibold text-neutral-900 tabular"></select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between py-2.5 px-3.5 bg-neutral-50 rounded-2xl gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-neutral-900">Cargar bloques de ejemplo</div>
+            <div class="text-[10.5px] text-neutral-400">Reemplaza bloques actuales (deshacible con Ctrl+Z)</div>
+          </div>
+          <button type="button" data-action="cal-restore-demo" class="shrink-0 px-3 py-1.5 rounded-full bg-white border border-neutral-200 hover:border-neutral-900 text-[11px] font-semibold text-neutral-900 transition">Cargar</button>
+        </div>
+      </div>
+
       <div class="mt-6 flex justify-end">
         <button type="button" data-action="close-settings" class="px-5 py-2 rounded-full bg-neutral-950 text-white text-[12px] font-medium hover:bg-neutral-800 transition-all">
           Listo
@@ -492,6 +656,100 @@
       </div>
     </div>
   </div>
+
+  <!-- MODAL DE BLOQUE DE CALENDARIO -->
+  <div id="calendarBlockModal" class="fixed inset-0 hidden z-50 bg-black/20 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white rounded-[28px] border border-neutral-200/80 shadow-2xl w-full max-w-[440px] max-h-[92vh] overflow-y-auto apex-scrollbar p-6 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <span id="calBlockModalHeading" class="text-[15px] font-bold text-neutral-950">Nuevo bloque</span>
+        <button type="button" data-action="cal-close-modal" class="win-btn" title="Cerrar">
+          <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <form id="calBlockForm" class="space-y-3.5">
+        <input type="hidden" id="calBlockId" />
+
+        <div class="flex items-center gap-2.5">
+          <div id="calEmojiPreview" class="w-11 h-11 rounded-2xl bg-neutral-50 border border-neutral-200 flex items-center justify-center text-[20px] shrink-0">💻</div>
+          <input id="calBlockTitle" type="text" required placeholder="Nombre del bloque..."
+            class="flex-1 text-[14px] font-semibold text-neutral-950 placeholder-neutral-400 bg-neutral-50 border border-neutral-200 rounded-2xl px-4 py-2.5 outline-none focus:border-neutral-950 transition" />
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1.5">Ícono</label>
+          <div id="calEmojiPicker" class="grid grid-cols-10 gap-1"></div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-2">Color del bloque</label>
+          <div id="calColorPicker" class="flex items-center justify-between gap-2 px-0.5"></div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Día</label>
+              <input id="calBlockDate" type="date" required class="w-full px-2.5 py-2 rounded-2xl bg-neutral-50 border border-neutral-200 text-[12px] font-medium text-neutral-900 outline-none focus:border-neutral-950 tabular" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Inicio</label>
+              <input id="calBlockStart" type="time" required class="w-full px-2.5 py-2 rounded-2xl bg-neutral-50 border border-neutral-200 text-[12px] font-medium text-neutral-900 outline-none focus:border-neutral-950 tabular" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Fin</label>
+              <input id="calBlockEnd" type="time" required class="w-full px-2.5 py-2 rounded-2xl bg-neutral-50 border border-neutral-200 text-[12px] font-medium text-neutral-900 outline-none focus:border-neutral-950 tabular" />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mr-1">Duración:</span>
+            <button type="button" data-action="cal-quick-dur" data-dur="30" class="px-2.5 py-1 rounded-full bg-neutral-100 hover:bg-neutral-200 text-[11px] font-semibold text-neutral-800 transition tabular">30m</button>
+            <button type="button" data-action="cal-quick-dur" data-dur="60" class="px-2.5 py-1 rounded-full bg-neutral-100 hover:bg-neutral-200 text-[11px] font-semibold text-neutral-800 transition tabular">1h</button>
+            <button type="button" data-action="cal-quick-dur" data-dur="90" class="px-2.5 py-1 rounded-full bg-neutral-100 hover:bg-neutral-200 text-[11px] font-semibold text-neutral-800 transition tabular">1.5h</button>
+            <button type="button" data-action="cal-quick-dur" data-dur="120" class="px-2.5 py-1 rounded-full bg-neutral-100 hover:bg-neutral-200 text-[11px] font-semibold text-neutral-800 transition tabular">2h</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Nota opcional</label>
+          <input id="calBlockNote" type="text" placeholder="Detalles o entregable..."
+            class="w-full px-3.5 py-2 rounded-2xl bg-neutral-50 border border-neutral-200 text-[12.5px] text-neutral-900 placeholder-neutral-400 outline-none focus:border-neutral-950 transition" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Proyecto</label>
+            <select id="calBlockProject" class="w-full px-3 py-2 rounded-2xl bg-neutral-50 border border-neutral-200 text-[12px] text-neutral-900 outline-none focus:border-neutral-950"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-widest text-neutral-400 mb-1">Documento</label>
+            <select id="calBlockDoc" class="w-full px-3 py-2 rounded-2xl bg-neutral-50 border border-neutral-200 text-[12px] text-neutral-900 outline-none focus:border-neutral-950"></select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between py-2 px-3.5 bg-neutral-50 rounded-2xl">
+          <div>
+            <div class="text-[12px] font-semibold text-neutral-900">Avisar con overlay al iniciar</div>
+            <div class="text-[10.5px] text-neutral-400">Muestra alerta en pantalla completa</div>
+          </div>
+          <button type="button" id="calBlockRemindSwitch" data-action="cal-toggle-modal-remind" class="apex-switch" aria-label="Avisar con overlay al iniciar"></button>
+        </div>
+
+        <div id="calBlockFormError" class="hidden text-[11px] text-red-600"></div>
+
+        <div class="flex items-center justify-between pt-2">
+          <button type="button" id="calBlockDeleteBtn" data-action="cal-delete-block" class="h-9 px-4 rounded-full bg-red-600 hover:bg-red-700 text-white text-[12px] font-semibold transition">Eliminar</button>
+          <div class="flex items-center gap-2">
+            <button type="button" data-action="cal-close-modal" class="h-9 px-4 rounded-full text-[12px] font-medium text-neutral-600 hover:bg-neutral-100 transition">Cancelar</button>
+            <button type="submit" class="h-9 px-5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[12px] font-semibold shadow-sm transition">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="calToast" class="cal-toast" aria-live="polite"></div>
 
   <script type="module" src="js/ui-main.js"></script>
 </body>

@@ -1,0 +1,537 @@
+/* =========================================================================
+   APEX CALENDAR — ESTÉTICA 3D DE GOMA ADAPTADA A APEX STUDIO (1180x780)
+   ========================================================================= */
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+select {
+  user-select: text;
+  -webkit-user-select: text;
+  outline: none;
+}
+
+/* Segmentador de pestañas estilo Apex */
+.apex-segmented {
+  background: rgba(245, 245, 245, 0.9);
+  border-radius: 9999px;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.apex-seg-btn {
+  border: none;
+  background: transparent;
+  border-radius: 9999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #737373;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.apex-seg-btn:hover {
+  color: #171717;
+}
+
+.apex-seg-btn.active {
+  background: #FFFFFF;
+  color: #0A0A0A;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+/* Botones del Dock contextual de Calendario */
+.cal-dock-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: #525252;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease;
+}
+
+.cal-dock-btn:hover:not(:disabled) {
+  background: #F5F5F5;
+  color: #0A0A0A;
+}
+
+.cal-dock-btn.is-active {
+  background: #0A0A0A;
+  color: #FFFFFF;
+}
+
+.cal-dock-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+/* =========================================================================
+   CARRILES DE DÍA INDEPENDIENTES
+   ========================================================================= */
+.day-lane {
+  position: relative;
+  border-radius: 18px;
+  background: #FAFAFA;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.day-lane.is-today {
+  background: #F6F6F7;
+  border-color: rgba(10, 10, 10, 0.08);
+}
+
+.day-lane.drag-target-lane {
+  background: #F3F3F5;
+  border-color: rgba(10, 10, 10, 0.14);
+}
+
+.hour-guide {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  border-top: 1px solid rgba(0, 0, 0, 0.04);
+  pointer-events: none;
+}
+
+.half-hour-guide {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.045);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.day-lane:hover .half-hour-guide,
+body.is-dragging .half-hour-guide {
+  opacity: 1;
+}
+
+/* =========================================================================
+   BLOQUES DE TIEMPO: DETALLES 3D DE GOMA
+   ========================================================================= */
+.rubber-block {
+  position: absolute;
+  border-radius: 14px;
+  padding: 5px 7px 11px 7px;
+  cursor: grab;
+  overflow: hidden;
+  touch-action: none;
+  will-change: transform;
+  background: linear-gradient(180deg, var(--blk-shine) 0%, var(--blk-bg) 38%, var(--blk-bg) 100%);
+  color: var(--blk-text);
+  box-shadow:
+    0 4px 0 var(--blk-lip),
+    0 8px 16px var(--blk-glow),
+    inset 0 2px 0 rgba(255, 255, 255, 0.32);
+  transition:
+    transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.15s ease,
+    filter 0.14s ease,
+    opacity 0.15s ease;
+}
+
+.rubber-block:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.02);
+  box-shadow:
+    0 5.5px 0 var(--blk-lip),
+    0 12px 22px var(--blk-glow),
+    inset 0 2px 0 rgba(255, 255, 255, 0.38);
+  z-index: 25 !important;
+}
+
+.rubber-block:active {
+  cursor: grabbing;
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 var(--blk-lip),
+    0 4px 10px var(--blk-glow),
+    inset 0 2px 0 rgba(255, 255, 255, 0.25);
+}
+
+.rubber-block.selected {
+  outline: 2.5px solid #0A0A0A;
+  outline-offset: 2px;
+  z-index: 28 !important;
+}
+
+.rubber-block.is-dragging-source {
+  opacity: 0.22;
+  transform: scale(0.96);
+}
+
+.rubber-block.rubber-land {
+  animation: rubberSquash 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rubberSquash {
+  0%   { transform: scale(1.06, 0.93); }
+  45%  { transform: scale(0.98, 1.03); }
+  100% { transform: scale(1, 1); }
+}
+
+.emoji-bubble {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.rubber-block.dark-text .emoji-bubble,
+.quick-rubber-tpl.dark-text .emoji-bubble,
+.month-rubber-pill.dark-text .emoji-bubble {
+  background: rgba(23, 23, 23, 0.1);
+}
+
+/* Tirador inferior táctil */
+.resize-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 11px;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
+}
+
+.resize-pill {
+  width: 24px;
+  height: 3.5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.45);
+  transition: width 0.14s ease, background-color 0.14s ease;
+}
+
+.rubber-block.dark-text .resize-pill {
+  background: rgba(23, 23, 23, 0.26);
+}
+
+.resize-handle:hover .resize-pill {
+  width: 34px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+/* Clon flotante y fantasma magnético (Fase 3) */
+.floating-rubber-block {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  border-radius: 15px;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, var(--blk-shine) 0%, var(--blk-bg) 38%, var(--blk-bg) 100%);
+  color: var(--blk-text);
+  box-shadow:
+    0 6px 0 var(--blk-lip),
+    0 22px 38px -6px var(--blk-glow),
+    0 14px 28px -6px rgba(0, 0, 0, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.42);
+  will-change: transform;
+  overflow: hidden;
+}
+
+.drop-ghost {
+  position: absolute;
+  border-radius: 14px;
+  pointer-events: none;
+  z-index: 20;
+  border: 2px dashed var(--ghost-color, #0A0A0A);
+  background: var(--ghost-bg, rgba(10, 10, 10, 0.08));
+  transition:
+    top 0.11s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.11s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.11s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.11s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drop-ghost-pill {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0A0A0A;
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  font-variant-numeric: tabular-nums;
+  z-index: 50;
+}
+
+/* Plantilla rápida 3D de goma en el sidebar */
+.quick-rubber-tpl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  cursor: grab;
+  touch-action: none;
+  background: linear-gradient(180deg, var(--blk-shine) 0%, var(--blk-bg) 40%, var(--blk-bg) 100%);
+  color: var(--blk-text);
+  box-shadow:
+    0 3.5px 0 var(--blk-lip),
+    0 6px 12px -4px var(--blk-glow),
+    inset 0 2px 0 rgba(255, 255, 255, 0.32);
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease;
+}
+
+.quick-rubber-tpl:hover {
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 5px 0 var(--blk-lip),
+    0 10px 16px -4px var(--blk-glow),
+    inset 0 2px 0 rgba(255, 255, 255, 0.38);
+}
+
+.quick-rubber-tpl:active {
+  cursor: grabbing;
+  transform: translateY(2px);
+  box-shadow: 0 1.5px 0 var(--blk-lip);
+}
+
+/* Vista Mensual: Fichas flotantes + Mini píldoras 3D */
+.month-tile {
+  border-radius: 16px;
+  background: #FAFAFA;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 82px;
+  overflow: hidden;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.month-tile:hover {
+  background: #F4F4F5;
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+.month-tile.is-today {
+  background: #F5F5F6;
+  border-color: rgba(10, 10, 10, 0.14);
+}
+
+.month-tile.is-other-month {
+  opacity: 0.45;
+}
+
+.month-tile.drag-over-month {
+  background: #EFEFF1 !important;
+  border-color: #0A0A0A !important;
+  transform: scale(1.015);
+}
+
+.month-rubber-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: grab;
+  touch-action: none;
+  background: linear-gradient(180deg, var(--blk-shine) 0%, var(--blk-bg) 42%, var(--blk-bg) 100%);
+  color: var(--blk-text);
+  box-shadow: 0 2.5px 0 var(--blk-lip), inset 0 1.5px 0 rgba(255, 255, 255, 0.3);
+  transition: transform 0.12s ease;
+}
+
+.month-rubber-pill:hover {
+  transform: translateY(-1px);
+}
+
+.month-rubber-pill:active {
+  cursor: grabbing;
+}
+
+/* Canicas 3D de goma en modal */
+.color-marble {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(180deg, var(--blk-shine) 0%, var(--blk-bg) 45%, var(--blk-bg) 100%);
+  box-shadow:
+    0 3.5px 0 var(--blk-lip),
+    0 6px 12px -4px var(--blk-glow),
+    inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease;
+}
+
+.color-marble:hover {
+  transform: translateY(-1.5px) scale(1.06);
+}
+
+.color-marble:active {
+  transform: translateY(2px) scale(0.96);
+  box-shadow: 0 1px 0 var(--blk-lip);
+}
+
+.color-marble.active {
+  outline: 2.5px solid #0A0A0A;
+  outline-offset: 2.5px;
+  transform: scale(1.08);
+}
+
+/* Micro-destello de partículas al soltar (Fase 3) */
+.spark-dot {
+  position: fixed;
+  pointer-events: none;
+  z-index: 10000;
+  font-size: 13px;
+  line-height: 1;
+  will-change: transform, opacity;
+}
+
+/* Toast minimalista */
+.cal-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translate(-50%, 8px);
+  background: #0A0A0A;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 200;
+}
+
+.cal-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+body.is-dragging,
+body.is-dragging * {
+  cursor: grabbing !important;
+}
+
+body.is-resizing,
+body.is-resizing * {
+  cursor: ns-resize !important;
+}
+
+/* =========================================================================
+   SINERGIA: RUTINAS PROYECTADAS, CHIPS DE ENLACE Y BADGE DE AVISO
+   ========================================================================= */
+.routine-cal-block {
+  position: absolute;
+  border-radius: 12px;
+  padding: 4px 7px;
+  background: #FFFFFF;
+  color: #171717;
+  border: 1.5px dashed #171717;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  overflow: hidden;
+  transition: background-color 0.14s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.routine-cal-block:hover {
+  background: #F5F5F5;
+  transform: translateY(-1px);
+  z-index: 24 !important;
+}
+
+.month-routine-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 6px;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: 600;
+  background: #FFFFFF;
+  color: #171717;
+  border: 1px dashed #525252;
+  cursor: pointer;
+  transition: background-color 0.12s ease, transform 0.12s ease;
+}
+
+.month-routine-pill:hover {
+  background: #F5F5F5;
+  transform: translateY(-1px);
+}
+
+.block-link-chip {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  border: none;
+  background: rgba(0, 0, 0, 0.18);
+  color: #FFFFFF;
+  transition: background-color 0.12s ease;
+}
+
+.block-link-chip:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.rubber-block.dark-text .block-link-chip {
+  background: rgba(23, 23, 23, 0.12);
+  color: #171717;
+}
+
+.rubber-block.dark-text .block-link-chip:hover {
+  background: rgba(23, 23, 23, 0.22);
+}
+
+.block-remind-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+
+.rubber-block.dark-text .block-remind-badge {
+  background: rgba(23, 23, 23, 0.1);
+}

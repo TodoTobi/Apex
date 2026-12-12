@@ -6,18 +6,29 @@ import {
   deleteRoutineAction,
   getActiveDoc,
   getState,
+  isCalendarActive,
   onQuotaError,
   renameProjectAction,
+  restoreDemoCalendarBlocksAction,
   selectDocument,
   setActiveProject,
   toggleArchiveDocAction,
   toggleProjectOpenAction,
   toggleRoutineEnabledAction,
   triggerRoutineTest,
+  updateCalendarSetting,
   updateRoutineAction,
   moveDocumentToProjectAction
 } from './app-controller.js';
+import { normalizeCalendarSettings } from './domain-calendar.js';
 import { formatLocalDate, formatScheduleSummary } from './domain-routines.js';
+import {
+  renderCalendarSidebar,
+  showCalendarToast,
+  startCalendarClockRefresh,
+  stopCalendarClockRefresh,
+  syncCalendarDockUI
+} from './ui-calendar.js';
 
 const WEEK_CHIPS = [
   { day: 1, label: 'L' },
@@ -40,6 +51,7 @@ let clockMode = 'hour'; // 'hour' | 'minute'
 let clockHour24 = 9;
 let clockMinute = 0;
 let clockDragging = false;
+let settingsTab = 'general';
 
 /**
  * Escapes HTML special characters for safe innerHTML text interpolation.
@@ -188,15 +200,29 @@ function renderTasksView(list, state) {
 
 export function renderSidebar() {
   const state = getState();
-  const tabs = ['docs', 'projects', 'tasks', 'archived'];
+  const tabs = ['docs', 'projects', 'tasks', 'calendar'];
+  const visualActiveTab = state.activeTab === 'archived' ? 'docs' : state.activeTab;
+
   for (const t of tabs) {
     const btn = document.getElementById('tab-' + t);
     if (!btn) continue;
-    const isArchived = t === 'archived';
-    const basePad = isArchived ? 'px-2 py-1.5' : 'flex-1 py-1.5';
-    btn.className = t === state.activeTab
-      ? `${basePad} text-[11px] font-medium rounded-full bg-white text-neutral-900 shadow-sm transition-all flex items-center justify-center`
-      : `${basePad} text-[11px] font-medium rounded-full text-neutral-500 hover:text-neutral-900 transition-all flex items-center justify-center`;
+    btn.className = t === visualActiveTab
+      ? 'flex-1 py-1.5 text-[11px] font-medium rounded-full bg-white text-neutral-900 shadow-sm transition-all flex items-center justify-center'
+      : 'flex-1 py-1.5 text-[11px] font-medium rounded-full text-neutral-500 hover:text-neutral-900 transition-all flex items-center justify-center';
+  }
+
+  const newBtn = document.getElementById('newDocBtn');
+  const newLabel = document.getElementById('sidebarPrimaryCtaLabel');
+  if (newBtn && newLabel) {
+    if (state.activeTab === 'calendar') {
+      newBtn.dataset.action = 'new-calendar-block';
+      newBtn.title = 'Nuevo bloque (Ctrl+N)';
+      newLabel.textContent = 'Nuevo bloque';
+    } else {
+      newBtn.dataset.action = 'new-doc';
+      newBtn.title = 'Nuevo documento (Ctrl+N)';
+      newLabel.textContent = 'Nuevo documento';
+    }
   }
 
   const list = document.getElementById('sidebarList');
@@ -211,11 +237,55 @@ export function renderSidebar() {
     renderTasksView(list, state);
     return;
   }
+  if (state.activeTab === 'calendar') {
+    renderCalendarSidebar(list, state);
+    return;
+  }
 
-  const docs = state.documents.filter((d) => (state.activeTab === 'archived' ? d.archived : !d.archived));
-  for (const doc of docs) {
+  if (state.activeTab === 'archived') {
+    const header = document.createElement('div');
+    header.className = 'expanded-only flex items-center justify-between px-2 pb-2 mb-1 border-b border-neutral-100';
+    header.innerHTML = `
+      <span class="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">Archivados</span>
+      <button type="button" data-action="switch-tab" data-tab="docs" class="px-2.5 py-1 rounded-full text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 transition-all">← Docs</button>
+    `;
+    list.appendChild(header);
+
+    const archivedDocs = state.documents.filter((d) => d.archived);
+    if (archivedDocs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'expanded-only text-[12px] text-neutral-400 text-center py-6 px-3';
+      empty.textContent = 'No hay documentos archivados.';
+      list.appendChild(empty);
+      return;
+    }
+    for (const doc of archivedDocs) {
+      list.appendChild(createDocRow(doc, state.activeDocId));
+    }
+    return;
+  }
+
+  const activeDocs = state.documents.filter((d) => !d.archived);
+  for (const doc of activeDocs) {
     list.appendChild(createDocRow(doc, state.activeDocId));
   }
+
+  const archivedCount = state.documents.filter((d) => d.archived).length;
+  const archiveBtn = document.createElement('button');
+  archiveBtn.type = 'button';
+  archiveBtn.dataset.action = 'switch-tab';
+  archiveBtn.dataset.tab = 'archived';
+  archiveBtn.className = 'expanded-only mt-2 pt-2 border-t border-neutral-100 w-full flex items-center justify-between px-3 py-2 rounded-full text-[11.5px] font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900 transition-all';
+  archiveBtn.innerHTML = `
+    <span class="flex items-center gap-2">
+      <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>
+      </svg>
+      <span>Archivados</span>
+    </span>
+    <span class="text-[10.5px] text-neutral-400 tabular-nums">${archivedCount}</span>
+  `;
+  list.appendChild(archiveBtn);
 }
 
 export function applySettingsUI() {
@@ -243,6 +313,32 @@ export function applySettingsUI() {
       ? 'px-2.5 py-1 rounded-full text-[11px] font-medium bg-white text-neutral-950 shadow-sm transition-all'
       : 'px-2.5 py-1 rounded-full text-[11px] font-medium text-neutral-600 transition-all';
   }
+
+  const calSettings = normalizeCalendarSettings(state.settings?.calendar);
+  document.getElementById('switchCalSound')?.classList.toggle('active', calSettings.sound);
+  document.getElementById('switchCalParticles')?.classList.toggle('active', calSettings.particles);
+  document.getElementById('switchCalShowRoutines')?.classList.toggle('active', calSettings.showRoutines);
+
+  for (const snap of [15, 30]) {
+    const btn = document.getElementById('calSnap-' + snap);
+    if (!btn) continue;
+    btn.className = snap === calSettings.snap
+      ? 'px-2.5 py-1 rounded-full text-[11px] font-medium bg-white text-neutral-950 shadow-sm transition-all'
+      : 'px-2.5 py-1 rounded-full text-[11px] font-medium text-neutral-600 transition-all';
+  }
+
+  for (const scale of ['compact', 'normal', 'large']) {
+    const btn = document.getElementById('calScale-' + scale);
+    if (!btn) continue;
+    btn.className = scale === calSettings.scale
+      ? 'px-2.5 py-1 rounded-full text-[11px] font-medium bg-white text-neutral-950 shadow-sm transition-all'
+      : 'px-2.5 py-1 rounded-full text-[11px] font-medium text-neutral-600 transition-all';
+  }
+
+  const startSel = document.getElementById('calSettingStartHour');
+  const endSel = document.getElementById('calSettingEndHour');
+  if (startSel && startSel.options.length > 0) startSel.value = String(calSettings.startHour);
+  if (endSel && endSel.options.length > 0) endSel.value = String(calSettings.endHour);
 }
 
 export function applyWindowModeClasses(targetMode) {
@@ -282,6 +378,43 @@ export function applyWindowModeClasses(targetMode) {
   }
 
   setTimeout(() => frame.classList.remove('zooming-transition'), 180);
+  syncStudioCanvasVisibility();
+}
+
+export function syncStudioCanvasVisibility() {
+  const state = getState();
+  const fullView = document.getElementById('fullDocumentView');
+  const calendarViewEl = document.getElementById('calendarView');
+  const editorDock = document.getElementById('editorDockControls');
+  const calendarDock = document.getElementById('calendarDockControls');
+
+  if (state.windowMode !== 'studio') {
+    calendarViewEl?.classList.add('hidden');
+    calendarViewEl?.classList.remove('flex');
+    editorDock?.classList.remove('hidden');
+    editorDock?.classList.add('flex');
+    calendarDock?.classList.add('hidden');
+    calendarDock?.classList.remove('flex');
+    stopCalendarClockRefresh();
+    return;
+  }
+
+  const showCalendar = state.activeTab === 'calendar';
+  fullView?.classList.toggle('hidden', showCalendar);
+  calendarViewEl?.classList.toggle('hidden', !showCalendar);
+  calendarViewEl?.classList.toggle('flex', showCalendar);
+
+  editorDock?.classList.toggle('hidden', showCalendar);
+  editorDock?.classList.toggle('flex', !showCalendar);
+  calendarDock?.classList.toggle('hidden', !showCalendar);
+  calendarDock?.classList.toggle('flex', showCalendar);
+
+  if (showCalendar) {
+    startCalendarClockRefresh();
+    syncCalendarDockUI();
+  } else {
+    stopCalendarClockRefresh();
+  }
 }
 
 // --- Context menu & modals ---
@@ -361,9 +494,42 @@ export function executeConfirmDelete() {
   closeConfirmDeleteModal();
 }
 
+function renderSettingsTabState() {
+  const isCal = settingsTab === 'calendar';
+  document.getElementById('settingsTabGeneral')?.classList.toggle('active', !isCal);
+  document.getElementById('settingsTabCalendar')?.classList.toggle('active', isCal);
+  document.getElementById('settingsPanelGeneral')?.classList.toggle('hidden', isCal);
+  document.getElementById('settingsPanelCalendar')?.classList.toggle('hidden', !isCal);
+}
+
+function ensureCalendarHourSelectOptions() {
+  const startSel = document.getElementById('calSettingStartHour');
+  const endSel = document.getElementById('calSettingEndHour');
+  if (startSel && startSel.options.length === 0) {
+    const opts = [];
+    for (let h = 0; h <= 12; h += 1) {
+      opts.push(`<option value="${h}">${String(h).padStart(2, '0')}:00</option>`);
+    }
+    startSel.innerHTML = opts.join('');
+  }
+  if (endSel && endSel.options.length === 0) {
+    const opts = [];
+    for (let h = 16; h <= 24; h += 1) {
+      opts.push(`<option value="${h}">${String(h).padStart(2, '0')}:00</option>`);
+    }
+    endSel.innerHTML = opts.join('');
+  }
+}
+
 export function toggleSettingsModal(show) {
   const modal = document.getElementById('settingsModal');
   if (!modal) return;
+  if (show) {
+    settingsTab = isCalendarActive() ? 'calendar' : 'general';
+    ensureCalendarHourSelectOptions();
+    applySettingsUI();
+    renderSettingsTabState();
+  }
   modal.classList.toggle('hidden', !show);
   modal.classList.toggle('flex', Boolean(show));
 }
@@ -927,6 +1093,37 @@ export function handleSidebarAndModalAction(action, targetEl, event) {
     case 'dismiss-quota-banner':
       document.getElementById('quotaWarningBanner')?.classList.add('hidden');
       return true;
+    case 'switch-settings-tab':
+      settingsTab = targetEl.dataset.settingsTab === 'calendar' ? 'calendar' : 'general';
+      renderSettingsTabState();
+      return true;
+    case 'cal-setting-toggle': {
+      const key = targetEl.dataset.calSetting;
+      if (key === 'sound' || key === 'particles' || key === 'showRoutines') {
+        const current = normalizeCalendarSettings(state.settings?.calendar);
+        updateCalendarSetting(key, !current[key]);
+      }
+      return true;
+    }
+    case 'cal-setting-snap': {
+      const snap = Number(targetEl.dataset.snap);
+      if (snap === 15 || snap === 30) {
+        updateCalendarSetting('snap', snap);
+      }
+      return true;
+    }
+    case 'cal-setting-scale': {
+      const scale = targetEl.dataset.scale;
+      if (scale === 'compact' || scale === 'normal' || scale === 'large') {
+        updateCalendarSetting('scale', scale);
+      }
+      return true;
+    }
+    case 'cal-restore-demo':
+      restoreDemoCalendarBlocksAction();
+      toggleSettingsModal(false);
+      showCalendarToast('Ejemplos cargados');
+      return true;
     default:
       return false;
   }
@@ -946,7 +1143,7 @@ export function bindQuotaBanner() {
 }
 
 export function isAnyModalOpen() {
-  const modalIds = ['settingsModal', 'confirmDeleteModal', 'projectModal', 'routineModal'];
+  const modalIds = ['settingsModal', 'confirmDeleteModal', 'projectModal', 'routineModal', 'calendarBlockModal'];
   return modalIds.some((id) => {
     const el = document.getElementById(id);
     return el && !el.classList.contains('hidden');
